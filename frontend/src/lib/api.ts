@@ -1,0 +1,55 @@
+import { z } from "zod";
+export class ApiError extends Error {
+  constructor(
+    public code: string,
+    public status: number,
+  ) {
+    super(messages[code] ?? "An unexpected error occurred.");
+  }
+}
+const messages: Record<string, string> = {
+  INVALID_REFERENCE: "Enter a valid transaction reference.",
+  TRANSACTION_NOT_FOUND:
+    "This transaction was not found in the demo environment.",
+  ALREADY_PROCESSED: "This payment has already been processed.",
+  INSUFFICIENT_BALANCE: "The demo customer has insufficient balance.",
+  INVALID_PAYMENT: "This payment is outside the supported demo settings.",
+  UNAUTHORIZED: "Your request could not be authenticated.",
+  FORBIDDEN: "The request is forbidden.",
+  UNAVAILABLE: "The payment service is unavailable.",
+  TIMEOUT: "The payment service timed out.",
+  INVALID_RESPONSE: "The payment service returned an unexpected response.",
+  NETWORK: "The connection was interrupted.",
+};
+export async function api<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  options?: { signal?: AbortSignal; post?: true; body?: unknown },
+) {
+  let response: Response;
+  try {
+    response = await fetch(`/api/demo/${path}`, {
+      method: options?.post ? "POST" : "GET",
+      signal: options?.signal,
+      cache: "no-store",
+      headers: options?.body
+        ? { "Content-Type": "application/json" }
+        : undefined,
+      body: options?.body ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (error) {
+    if (options?.signal?.aborted) throw error;
+    throw new ApiError("NETWORK", 0);
+  }
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const parsed = z.object({ code: z.string() }).safeParse(data);
+    throw new ApiError(
+      parsed.success ? parsed.data.code : "INVALID_RESPONSE",
+      response.status,
+    );
+  }
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) throw new ApiError("INVALID_RESPONSE", 502);
+  return parsed.data;
+}

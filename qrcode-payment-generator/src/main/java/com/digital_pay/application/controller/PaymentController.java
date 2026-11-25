@@ -19,14 +19,12 @@ public class PaymentController {
 
     @PostMapping("/generate-qr")
     public ResponseEntity<QRCodeResponse> generateQRCode(@Valid @RequestBody PaymentRequest paymentRequest) throws Exception {
-        System.out.println("Received request to generate QR code: " + paymentRequest);
         QRCodeResponse response = paymentService.generateQRCode(paymentRequest);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/process/{transactionId}")
     public ResponseEntity<PaymentResponse> processPayment(@PathVariable String transactionId) {
-        System.out.println("Received request to process payment for transaction: " + transactionId);
         PaymentResponse response = paymentService.processPayment(transactionId);
         return ResponseEntity.ok(response);
     }

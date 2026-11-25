@@ -1,0 +1,27 @@
+services:
+  backend:
+    build: ./qrcode-payment-generator
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SPRING_H2_CONSOLE_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/demo/overview"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+  frontend:
+    build: ./frontend
+    environment:
+      SPRING_BOOT_API_URL: http://backend:8080
+      QRPAY_ORIGIN: http://localhost:3000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/demo/overview').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 8s
+      retries: 5

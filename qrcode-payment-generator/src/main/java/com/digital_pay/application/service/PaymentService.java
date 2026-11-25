@@ -14,7 +14,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.persistence.EntityNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 
 @Service
@@ -27,11 +28,8 @@ public class PaymentService {
     private final QRCodeService qrCodeService;
     private final ObjectMapper objectMapper;
 
+    @Transactional(rollbackFor = Exception.class)
     public QRCodeResponse generateQRCode(PaymentRequest paymentRequest) throws Exception {
-        // Debug logging
-        System.out.println("Generating QR code for payment: " + paymentRequest);
-        System.out.println("User ID: " + paymentRequest.getUserId());
-        System.out.println("Merchant ID: " + paymentRequest.getMerchantId());
 
 
         validateEntities(paymentRequest.getUserId(), paymentRequest.getMerchantId());
@@ -47,7 +45,6 @@ public class PaymentService {
         transaction.setCreatedAt(LocalDateTime.now());
 
         transaction = transactionRepository.save(transaction);
-        System.out.println("Transaction created with ID: " + transaction.getId());
 
 
         String qrContent = objectMapper.writeValueAsString(transaction.getId());
@@ -62,19 +59,22 @@ public class PaymentService {
 
     @Transactional
     public PaymentResponse processPayment(String transactionId) {
-        System.out.println("Processing payment for transaction: " + transactionId);
 
-        Transaction transaction = transactionRepository.findById(transactionId)
-                .orElseThrow(() -> new EntityNotFoundException("Transaction not found"));
+        Transaction transaction = transactionRepository.findForUpdate(transactionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "TRANSACTION_NOT_FOUND"));
 
-        User user = userRepository.findById(transaction.getUserId())
-                .orElseThrow(() -> new EntityNotFoundException("User not found"));
+        if (!"PENDING".equals(transaction.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "ALREADY_PROCESSED");
+        }
 
-        Merchant merchant = merchantRepository.findById(transaction.getMerchantId())
-                .orElseThrow(() -> new EntityNotFoundException("Merchant not found"));
+        User user = userRepository.findForUpdate(transaction.getUserId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND"));
+
+        Merchant merchant = merchantRepository.findForUpdate(transaction.getMerchantId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "MERCHANT_NOT_FOUND"));
 
         if (user.getBalance().compareTo(transaction.getAmount()) < 0) {
-            throw new RuntimeException("Insufficient balance");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_BALANCE");
         }
 
         user.setBalance(user.getBalance().subtract(transaction.getAmount()));
@@ -88,7 +88,6 @@ public class PaymentService {
         merchantRepository.save(merchant);
         transactionRepository.save(transaction);
 
-        System.out.println("Payment completed for transaction: " + transactionId);
 
         PaymentRequest paymentRequest = new PaymentRequest();
         paymentRequest.setAmount(transaction.getAmount());
@@ -107,19 +106,16 @@ public class PaymentService {
     }
 
     private void validateEntities(Long userId, Long merchantId) {
-        System.out.println("Validating entities - User ID: " + userId + ", Merchant ID: " + merchantId);
 
         boolean userExists = userRepository.existsById(userId);
         boolean merchantExists = merchantRepository.existsById(merchantId);
 
-        System.out.println("User exists: " + userExists);
-        System.out.println("Merchant exists: " + merchantExists);
 
         if (!userExists) {
-            throw new EntityNotFoundException("User not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND");
         }
         if (!merchantExists) {
-            throw new EntityNotFoundException("Merchant not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "MERCHANT_NOT_FOUND");
         }
     }
 }

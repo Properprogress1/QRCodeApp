@@ -1,33 +1,11 @@
-# QRCodeApp
-![IMG-20250224-WA0024](https://github.com/user-attachments/assets/e222750d-cad9-46b9-84fe-5c7de85704dd)
-![IMG-20250224-WA0025](https://github.com/user-attachments/assets/fdbc6934-74c7-4afd-a2ac-be20f54a437f)
-![IMG-20250224-WA0026](https://github.com/user-attachments/assets/48bc56eb-efb4-4272-ab4a-58e41d1354d2)
+# QRCodeApp / QRPay
 
+QRPay is a local workspace for simulated QR-code payments. Generate a payment request for the demo merchant, scan it or enter its reference, review and confirm the transaction, then view the updated balances and demo receipt.
 
+- `frontend/` contains the Next.js App Router application.
+- `qrcode-payment-generator/` contains the Spring Boot REST API and in-memory H2 database.
+- `docs/` contains the integration contract, architecture, testing and deployment guidance.
 
-# QRCode Generation & Payment API
+Start Spring Boot with Java 11 and run the frontend with Node.js 24, or run `docker compose up --build`. Open http://localhost:3000. Customer #1 and merchant #12345 each start at $1,000.00. The demo database resets when the backend restarts.
 
-A **Spring Boot** application that enables QR code generation and secure payment processing for merchants.
-
----
-
-## 📌 Features
-
-✅ Generate dynamic QR codes for payments\
-✅ Secure payment processing for merchants\
-✅ Merchant balance tracking\
-✅ Transaction history management\
-✅ RESTful API endpoints for integration
-
----
-
-## 🚀 Tech Stack
-
-- **Backend**: Java, Spring Boot, Spring Data JPA
-- **Database**: H2
-- **Tools**: Maven
-
----
-
-## 📂 Project Structure
-
+See [local deployment](docs/DEPLOYMENT.md), [API integration](docs/API_INTEGRATION.md), [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md) and [testing](docs/TESTING.md).

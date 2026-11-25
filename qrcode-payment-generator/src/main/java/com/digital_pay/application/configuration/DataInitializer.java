@@ -47,14 +47,6 @@ public class DataInitializer {
             }
 
 
-            System.out.println("All users:");
-            userRepository.findAll().forEach(u ->
-                    System.out.println("User ID: " + u.getId() + ", Balance: " + u.getBalance()));
-
-            System.out.println("All merchants:");
-            merchantRepository.findAll().forEach(m ->
-                    System.out.println("Merchant ID: " + m.getId() + ", Balance: " + m.getBalance()));
-
             System.out.println("Database initialization complete.");
         };
     }
