@@ -16,8 +16,13 @@ it("validates the form and renders the QR returned by the server", async () => {
         currency: "USD",
         status: "PENDING",
         createdAt: "2026-11-26T00:00:00",
+        paymentPath: `/payment/${id}`,
       });
-    return Response.json({ transactionId: id, qrCodeBase64: "aGVsbG8=" });
+    return Response.json({
+      transactionId: id,
+      paymentPath: `/payment/${id}`,
+      qrCodeBase64: "aGVsbG8=",
+    });
   });
   vi.stubGlobal("fetch", fetcher);
   const client = new QueryClient({
