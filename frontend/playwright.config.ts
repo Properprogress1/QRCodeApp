@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
-const origin = "http://localhost:3100";
+const frontendPort = process.env.QRPAY_TEST_FRONTEND_PORT ?? "3100";
+const origin = `http://localhost:${frontendPort}`;
 export default defineConfig({
   timeout: 60000,
   expect: { timeout: 12000 },
@@ -37,7 +38,7 @@ export default defineConfig({
       url: origin,
       timeout: 120000,
       env: {
-        PORT: "3100",
+        PORT: frontendPort,
         QRPAY_ORIGIN: origin,
         SPRING_BOOT_API_URL: "http://localhost:8181",
       },

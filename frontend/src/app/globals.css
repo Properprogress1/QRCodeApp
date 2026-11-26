@@ -390,7 +390,11 @@ h3 {
   width: 116px;
   height: 116px;
   border-radius: 50%;
-  background: conic-gradient(#138974 var(--completed), var(--pending) 0);
+  background: conic-gradient(
+    #138974 var(--completed),
+    var(--gold) 0 var(--pending),
+    var(--line) 0
+  );
 }
 .donut > div {
   background: var(--surface);
@@ -872,4 +876,9 @@ dd {
   .receipt {
     border: 1px solid #555;
   }
+}
+
+.status.cancelled {
+  background: var(--bg);
+  color: var(--muted);
 }
