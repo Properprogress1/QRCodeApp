@@ -28,7 +28,7 @@ sequenceDiagram
     API-->>UI: Return completed transaction and balances
 ```
 
-Next.js renders the landing page and workspace routes. Client components handle interactions. TanStack Query caches server data in memory and refreshes it after writes. React Hook Form and Zod validate the generation form. Radix primitives power the confirmation dialog. Camera and image decoding run locally through a lazy-loaded ZXing browser package. Recharts loads on demand on dashboards. The theme is the only preference saved in browser storage.
+Next.js renders the landing page and workspace routes. Client components handle interactions. TanStack Query caches server data in memory and refreshes it after writes. React Hook Form and Zod validate the generation form. Radix primitives power the confirmation dialog. Camera and image decoding run locally through a lazy-loaded ZXing browser package. Recharts loads on demand on dashboards. The theme preference is saved in local storage. The creator tab keeps request recovery and cancellation keys in session storage.
 
 The payment service acquires locks in transaction, customer, merchant order and commits the debit, credit and completed state together. A duplicate processing request receives 409. QR generation rolls back the pending record if encoding fails. Creating a QR after a lost generation response can create another pending record. Each record still requires separate confirmation.
 
