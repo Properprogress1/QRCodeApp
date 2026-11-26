@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
+import java.util.Objects;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -29,13 +31,32 @@ public class PaymentService {
     private final ObjectMapper objectMapper;
 
     @Transactional(rollbackFor = Exception.class)
-    public QRCodeResponse generateQRCode(PaymentRequest paymentRequest) throws Exception {
+    public QRCodeResponse generateQRCode(PaymentRequest request) throws Exception {
+        return generateQRCode(request, null);
+    }
 
-
+    @Transactional(rollbackFor = Exception.class)
+    public QRCodeResponse generateQRCode(PaymentRequest paymentRequest, String requestKey) throws Exception {
+        if (requestKey != null) {
+            requestKey = validatedKey(requestKey);
+            userRepository.findForUpdate(paymentRequest.getUserId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND"));
+            var existing = transactionRepository.findByUserIdAndRequestKey(paymentRequest.getUserId(), requestKey);
+            if (existing.isPresent()) {
+                Transaction record = existing.get();
+                if (!record.getMerchantId().equals(paymentRequest.getMerchantId())
+                        || record.getAmount().compareTo(paymentRequest.getAmount()) != 0
+                        || !record.getCurrency().equals(paymentRequest.getCurrency())
+                        || !Objects.equals(record.getDescription(), paymentRequest.getDescription())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "REQUEST_KEY_CONFLICT");
+                }
+                return qrCode(record, paymentRequest);
+            }
+        }
         validateEntities(paymentRequest.getUserId(), paymentRequest.getMerchantId());
 
-
         Transaction transaction = new Transaction();
+        transaction.setRequestKey(requestKey);
         transaction.setAmount(paymentRequest.getAmount());
         transaction.setCurrency(paymentRequest.getCurrency());
         transaction.setMerchantId(paymentRequest.getMerchantId());
@@ -44,17 +65,46 @@ public class PaymentService {
         transaction.setStatus("PENDING");
         transaction.setCreatedAt(LocalDateTime.now());
 
-        transaction = transactionRepository.save(transaction);
+        return qrCode(transactionRepository.save(transaction), paymentRequest);
+    }
 
-
+    public QRCodeResponse qrCode(Transaction transaction, PaymentRequest paymentRequest) throws Exception {
         String qrContent = objectMapper.writeValueAsString(transaction.getId());
         String qrCodeBase64 = qrCodeService.generateQRCode(qrContent);
 
         return QRCodeResponse.builder()
                 .qrCodeBase64(qrCodeBase64)
                 .transactionId(transaction.getId())
+                .paymentPath("/payment/" + transaction.getId())
                 .paymentDetails(paymentRequest)
                 .build();
+    }
+
+    @Transactional
+    public Transaction cancelPayment(String id, long userId, long merchantId, String requestKey) {
+        String key = validatedKey(requestKey);
+        Transaction record = transactionRepository.findForUpdate(id)
+                .filter(transaction -> transaction.getUserId() == userId && transaction.getMerchantId() == merchantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "TRANSACTION_NOT_FOUND"));
+        if (!key.equals(record.getRequestKey())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "CANCELLATION_FORBIDDEN");
+        }
+        if ("CANCELLED".equals(record.getStatus())) return record;
+        if (!"PENDING".equals(record.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "ALREADY_PROCESSED");
+        }
+        record.setStatus("CANCELLED");
+        return record;
+    }
+
+    private String validatedKey(String value) {
+        try {
+            String canonical = UUID.fromString(value).toString();
+            if (canonical.equals(value)) return canonical;
+        } catch (IllegalArgumentException ignored) {
+            // Reject values that cannot identify a request.
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST_KEY");
     }
 
     @Transactional
@@ -63,6 +113,9 @@ public class PaymentService {
         Transaction transaction = transactionRepository.findForUpdate(transactionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "TRANSACTION_NOT_FOUND"));
 
+        if ("CANCELLED".equals(transaction.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "PAYMENT_CANCELLED");
+        }
         if (!"PENDING".equals(transaction.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "ALREADY_PROCESSED");
         }
