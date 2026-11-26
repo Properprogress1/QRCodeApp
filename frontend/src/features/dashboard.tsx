@@ -55,7 +55,8 @@ export function Dashboard({
         : "Monitor balances, transactions, and payment activity in your demo workspace.";
   const rows = query.data?.transactions ?? [];
   const complete = rows.filter((row) => row.status === "COMPLETED");
-  const pending = rows.length - complete.length;
+  const pending = rows.filter((row) => row.status === "PENDING").length;
+  const cancelled = rows.length - complete.length - pending;
   const volume = complete
     .filter((row) => row.currency === "USD")
     .reduce((sum, row) => sum + cents(row.amount), 0n);
@@ -120,7 +121,7 @@ export function Dashboard({
               icon={History}
               label="Total transactions"
               value={String(rows.length)}
-              caption={`${complete.length} completed · ${pending} pending`}
+              caption={`${complete.length} completed · ${pending} pending · ${cancelled} cancelled`}
             />
             <Metric
               icon={ArrowUpRight}
@@ -163,7 +164,7 @@ export function Dashboard({
                 style={
                   {
                     "--completed": `${rows.length ? (complete.length / rows.length) * 100 : 0}%`,
-                    "--pending": pending ? "var(--gold)" : "var(--line)",
+                    "--pending": `${rows.length ? ((complete.length + pending) / rows.length) * 100 : 0}%`,
                   } as React.CSSProperties
                 }
               >
@@ -179,6 +180,9 @@ export function Dashboard({
                 </span>
                 <span>
                   <i className="gold-dot" /> Pending <strong>{pending}</strong>
+                </span>
+                <span>
+                  Cancelled <strong>{cancelled}</strong>
                 </span>
               </div>
             </section>
