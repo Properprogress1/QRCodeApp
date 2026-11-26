@@ -23,6 +23,7 @@ public class Transaction {
     private BigDecimal amount;
     private String currency;
     private Long merchantId;
+    private Long recipientUserId;
     private Long userId;
     private String description;
     private String status;
