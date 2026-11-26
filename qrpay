@@ -31,6 +31,13 @@ if [[ ! -f "$jar" || ! -f frontend/.next/standalone/server.js ]]; then
   exit 1
 fi
 
+for url in "$upstream" "http://127.0.0.1:$frontend_port"; do
+  if curl --silent --max-time 2 --output /dev/null "$url"; then
+    echo "QRPay cannot start because $url is already serving HTTP." >&2
+    exit 1
+  fi
+done
+
 cleanup() {
   local pid
   for pid in "$frontend_pid" "$backend_pid"; do
