@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { ErrorNotice, Heading, Loading, Status } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
-import { money, processed, transaction } from "@/lib/contracts";
+import { money, processed, recipientName, transaction } from "@/lib/contracts";
 import { overviewQuery, transactionQuery } from "@/lib/queries";
 
 export function Review({ id }: { id: string }) {
@@ -15,12 +15,13 @@ export function Review({ id }: { id: string }) {
   const options = transactionQuery(id);
   const query = useQuery(options);
   const lock = useRef(false);
+  const [payer, setPayer] = useState<1 | 2>(1);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState(false);
   const [alreadyProcessed, setAlreadyProcessed] = useState(false);
   const mutation = useMutation({
-    mutationFn: () => api(`process/${id}`, processed, { post: true }),
+    mutationFn: () => api(`process/${id}`, processed, { post: true, payer }),
   });
 
   async function reconcile() {
@@ -148,10 +149,16 @@ export function Review({ id }: { id: string }) {
         </div>
         <Status status={record.status} />
         <dl>
-          <dt>Merchant</dt>
-          <dd>Demo merchant #{record.merchantId}</dd>
-          <dt>Customer</dt>
-          <dd>Demo customer #{record.userId}</dd>
+          <dt>Recipient</dt>
+          <dd>{recipientName(record.recipientUserId)}</dd>
+          <dt>Requested from</dt>
+          <dd>{recipientName(record.userId)}</dd>
+          {record.description && (
+            <>
+              <dt>{record.merchantId ? "Order reference" : "Note"}</dt>
+              <dd>{record.description}</dd>
+            </>
+          )}
           <dt>Currency</dt>
           <dd>{record.currency}</dd>
           <dt>Reference</dt>
@@ -162,6 +169,27 @@ export function Review({ id }: { id: string }) {
           <dd>{record.createdAt.slice(0, 19).replace("T", " ")}</dd>
         </dl>
         {!complete && !cancelled && notice && <ErrorNotice message={notice} />}
+        {!complete && !cancelled && (
+          <label className="form no-print">
+            Paying as
+            <select
+              value={payer}
+              disabled={busy || unknown}
+              onChange={(event) => {
+                setPayer(event.target.value === "2" ? 2 : 1);
+                setNotice("");
+              }}
+            >
+              <option value={1}>{recipientName(1)}</option>
+              <option value={2}>{recipientName(2)}</option>
+            </select>
+          </label>
+        )}
+        {!complete && !cancelled && payer !== record.userId && (
+          <p role="status">
+            Select {recipientName(record.userId)} to confirm this request.
+          </p>
+        )}
         <div className="actions no-print">
           {complete ? (
             <>
@@ -180,9 +208,11 @@ export function Review({ id }: { id: string }) {
                 </Button>
               ) : (
                 <ConfirmDialog
-                  disabled={busy || record.currency !== "USD"}
+                  disabled={
+                    busy || payer !== record.userId || record.currency !== "USD"
+                  }
                   onConfirm={() => void confirm()}
-                >{`Pay ${money(record.amount, record.currency)} to demo merchant #${record.merchantId}.`}</ConfirmDialog>
+                >{`Pay ${money(record.amount, record.currency)} to ${recipientName(record.recipientUserId)}.`}</ConfirmDialog>
               )}
               <Button variant="outline" asChild>
                 <Link href="/scan">Return to scan</Link>
