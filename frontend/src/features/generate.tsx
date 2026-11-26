@@ -2,25 +2,53 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, useWatch } from "react-hook-form";
-import { ArrowRight, Copy, Download, QrCode } from "lucide-react";
+import { ArrowRight, Copy, Download, Link2, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ErrorNotice, Heading, Status } from "@/components/shared";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import {
   decimal,
   generated,
   money,
   payment,
+  reference,
+  transaction,
   type Payment,
 } from "@/lib/contracts";
 import { overviewQuery, transactionQuery } from "@/lib/queries";
 
-export function Generate() {
+const recentKey = "qrpay:recent-request";
+
+function rememberKey(name: string, key: string) {
+  try {
+    sessionStorage.setItem(name, key);
+  } catch {
+    // The current request remains recoverable in this view.
+  }
+}
+
+function savedKey(name: string) {
+  try {
+    return sessionStorage.getItem(name);
+  } catch {
+    return null;
+  }
+}
+
+export function Generate({
+  recoveryReference,
+}: { recoveryReference?: unknown } = {}) {
   const client = useQueryClient();
   const [copied, setCopied] = useState("");
   const lock = useRef(false);
+  const activeKey = useRef<{ id: string; key: string } | null>(null);
+  const attempt = useRef<{ request: Payment; key: string } | null>(null);
+  const [lastRecovered, setLastRecovered] = useState<Awaited<
+    ReturnType<typeof recoverLast>
+  > | null>(null);
   const form = useForm<Payment>({
     resolver: zodResolver(payment),
     defaultValues: {
@@ -30,34 +58,104 @@ export function Generate() {
       currency: "USD",
     },
   });
+  const refreshOverview = () =>
+    client.invalidateQueries({ queryKey: overviewQuery.queryKey });
   const mutation = useMutation({
-    mutationFn: async (request: Payment) => ({
-      ...(await api("generate", generated, { post: true, body: request })),
-      request,
-    }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: overviewQuery.queryKey }),
+    mutationFn: async ({ request, key }: { request: Payment; key: string }) => {
+      const data = await api("generate", generated, {
+        post: true,
+        body: request,
+        requestKey: key,
+      });
+      activeKey.current = { id: data.transactionId, key };
+      rememberKey(data.transactionId, key);
+      return { ...data, request };
+    },
+    onSuccess: refreshOverview,
+  });
+  const recoveredId = reference.safeParse(recoveryReference).data;
+  const recovery = useQuery({
+    queryKey: ["payment-qr", recoveredId],
+    queryFn: ({ signal }) => api(`qr/${recoveredId}`, generated, { signal }),
+    enabled: !!recoveredId,
+  });
+  async function recoverLast() {
+    const key = savedKey(recentKey);
+    if (!key)
+      throw new Error("There is no request to recover in this browser tab.");
+    const data = await api("recover", generated, { requestKey: key });
+    activeKey.current = { id: data.transactionId, key };
+    rememberKey(data.transactionId, key);
+    return data;
+  }
+  const recover = useMutation({
+    mutationFn: recoverLast,
+    onSuccess: (data) => {
+      mutation.reset();
+      setLastRecovered(data);
+      void refreshOverview();
+    },
   });
   const amount = decimal.safeParse(
     useWatch({ control: form.control, name: "amount" }),
   );
-  const result = mutation.data;
-  const current = useQuery({
-    ...transactionQuery(result?.transactionId ?? ""),
-    enabled: !!result,
+  const result =
+    mutation.isPending || mutation.isError
+      ? undefined
+      : (mutation.data ?? lastRecovered ?? recovery.data);
+  const id = result?.transactionId ?? "";
+  const current = useQuery({ ...transactionQuery(id), enabled: !!id });
+  const cancellation = useMutation({
+    mutationFn: async (paymentId: string) => {
+      const key =
+        activeKey.current?.id === paymentId
+          ? activeKey.current.key
+          : savedKey(paymentId);
+      if (!key)
+        throw new Error(
+          "Open this request in the tab that created it to cancel it.",
+        );
+      const updated = await api(`cancel/${paymentId}`, transaction, {
+        post: true,
+        requestKey: key,
+      });
+      if (updated.id !== paymentId || updated.status !== "CANCELLED") {
+        throw new ApiError("INVALID_RESPONSE", 502);
+      }
+      return updated;
+    },
+    onSuccess: (updated) => {
+      client.setQueryData(transactionQuery(updated.id).queryKey, updated);
+      void refreshOverview();
+    },
+    onError: () =>
+      client.invalidateQueries({ queryKey: transactionQuery(id).queryKey }),
   });
+  const pending = current.data?.status === "PENDING";
+  const displayAmount = current.data?.amount ?? mutation.data?.request.amount;
   const image = result ? `data:image/png;base64,${result.qrCodeBase64}` : "";
-  async function submit(request: Payment) {
+  const ambiguous =
+    mutation.error instanceof ApiError &&
+    (mutation.error.status === 0 || mutation.error.status >= 500);
+  async function send(request: Payment, key: string) {
     if (lock.current) return;
     lock.current = true;
     setCopied("");
+    cancellation.reset();
     try {
-      await mutation.mutateAsync(request);
+      await mutation.mutateAsync({ request, key });
     } catch {
-      /* Mutation state renders the error. */
+      // The error and recovery action are rendered with the mutation.
     } finally {
       lock.current = false;
     }
+  }
+  function submit(request: Payment) {
+    if (lock.current || ambiguous) return;
+    const key = crypto.randomUUID();
+    attempt.current = { request, key };
+    rememberKey(recentKey, key);
+    return send(request, key);
   }
   return (
     <>
@@ -121,13 +219,45 @@ export function Generate() {
               </strong>
             </div>
             <Button
-              disabled={mutation.isPending || form.formState.isSubmitting}
+              disabled={
+                ambiguous ||
+                recover.isPending ||
+                mutation.isPending ||
+                form.formState.isSubmitting
+              }
             >
               <QrCode size={17} />
               {mutation.isPending ? "Generating…" : "Generate QR code"}
             </Button>
           </form>
-          {mutation.isError && <ErrorNotice message={mutation.error.message} />}
+          {mutation.isError && (
+            <ErrorNotice
+              message={
+                ambiguous
+                  ? "The request may have been saved. Retry to recover the same QR code."
+                  : mutation.error.message
+              }
+              retry={
+                ambiguous
+                  ? () => {
+                      const last = attempt.current;
+                      if (last) void send(last.request, last.key);
+                    }
+                  : undefined
+              }
+            />
+          )}
+          <div className="actions">
+            <Button
+              variant="outline"
+              disabled={mutation.isPending || recover.isPending}
+              onClick={() => void recover.mutate()}
+            >
+              Recover last request
+            </Button>
+          </div>
+          {recover.isError && <ErrorNotice message={recover.error.message} />}
+          {recovery.isError && <ErrorNotice message={recovery.error.message} />}
         </section>
         <section className="panel padded qr-panel">
           <h2>Payment QR</h2>
@@ -142,37 +272,75 @@ export function Generate() {
                 alt="Scan this QR code to review the payment"
               />
               <div aria-live="polite">
-                <strong>{money(result.request.amount)}</strong>
+                {displayAmount && <strong>{money(displayAmount)}</strong>}
                 <p>USD · Demo merchant #12345</p>
-                <Status status={current.data?.status ?? "PENDING"} />
+                {current.data && <Status status={current.data.status} />}
               </div>
               <div className="reference">
                 <span>Transaction reference</span>
                 <code>{result.transactionId}</code>
               </div>
-              <div className="actions">
-                <Button asChild variant="outline">
-                  <a href={image} download="qrpay-payment.png">
-                    <Download size={16} /> Download
-                  </a>
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(result.transactionId);
-                      setCopied("Reference copied.");
-                    } catch {
-                      setCopied("Copy the reference manually.");
-                    }
-                  }}
-                >
-                  <Copy size={16} /> Copy reference
-                </Button>
-              </div>
-              <p role="status">{copied}</p>
+              {pending && (
+                <div className="actions">
+                  <Button asChild variant="outline">
+                    <a href={image} download="qrpay-payment.png">
+                      <Download size={16} /> Download
+                    </a>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          result.transactionId,
+                        );
+                        setCopied("Reference copied.");
+                      } catch {
+                        setCopied("Copy the reference manually.");
+                      }
+                    }}
+                  >
+                    <Copy size={16} /> Copy reference
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={async () => {
+                      const url = new URL(
+                        result.paymentPath,
+                        window.location.origin,
+                      ).href;
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        setCopied("Payment link copied.");
+                      } catch {
+                        setCopied(url);
+                      }
+                    }}
+                  >
+                    <Link2 size={16} /> Copy payment link
+                  </Button>
+                  <ConfirmDialog
+                    disabled={cancellation.isPending}
+                    onConfirm={() => cancellation.mutate(result.transactionId)}
+                    labels={{
+                      trigger: "Cancel request",
+                      title: "Cancel this payment request?",
+                      confirm: "Cancel request",
+                      dismiss: "Keep request",
+                    }}
+                  >
+                    The QR code and payment link will stop accepting payments.
+                  </ConfirmDialog>
+                </div>
+              )}
+              {cancellation.isError && (
+                <ErrorNotice message={cancellation.error.message} />
+              )}
+              <p className="reference" role="status">
+                {copied}
+              </p>
               <Button asChild>
-                <Link href={`/payment/${result.transactionId}`}>
+                <Link href={result.paymentPath}>
                   Review payment <ArrowRight size={16} />
                 </Link>
               </Button>
