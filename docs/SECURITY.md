@@ -1,6 +1,6 @@
 # Security and demo boundaries
 
-QRPay shares two seeded accounts between local visitors. Spring Boot has no authentication or role authorization. The customer and merchant screens are views into the same demo. The original Spring routes remain available to callers that can directly reach the backend. Spring binds to loopback by default. Compose allows Spring to bind within its private network and publishes only the frontend on loopback. The H2 console is disabled.
+QRPay shares three seeded accounts between local visitors. Spring Boot checks the selected payer against the request but does not authenticate the demo account selection. The individual and merchant screens are views into the same demo. The original Spring routes remain available to callers that can directly reach the backend. Spring binds to loopback by default. Compose allows Spring to bind within its private network and publishes only the frontend on loopback. The H2 console is disabled.
 
 The Next.js integration restricts upstream hosts and routes, rejects redirects, limits JSON request bodies, checks write origins, validates responses, and sets no-store on API responses. A nonce-based CSP restricts scripts. Style attributes remain enabled for chart positioning and component styling. Permissions Policy restricts camera use to the same origin. Frame embedding is blocked and referrers are omitted. HSTS is enabled when the configured origin uses HTTPS.
 
