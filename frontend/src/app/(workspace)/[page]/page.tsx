@@ -7,8 +7,10 @@ import { Settings } from "@/features/settings";
 
 export default async function WorkspacePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ page: string }>;
+  searchParams: Promise<{ reference?: string | string[] }>;
 }) {
   const { page } = await params;
   switch (page) {
@@ -17,7 +19,7 @@ export default async function WorkspacePage({
     case "customer":
       return <Dashboard view={page} />;
     case "generate":
-      return <Generate />;
+      return <Generate recoveryReference={(await searchParams).reference} />;
     case "transactions":
       return <History />;
     case "scan":
