@@ -17,6 +17,9 @@ public class Transaction {
     @Column(name = "id", columnDefinition = "VARCHAR(36)")
     private String id;
 
+    @Column(name = "request_key", length = 36)
+    private String requestKey;
+
     private BigDecimal amount;
     private String currency;
     private Long merchantId;
