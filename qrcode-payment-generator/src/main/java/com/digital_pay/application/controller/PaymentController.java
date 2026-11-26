@@ -25,8 +25,9 @@ public class PaymentController {
     }
 
     @PostMapping("/process/{transactionId}")
-    public ResponseEntity<PaymentResponse> processPayment(@PathVariable String transactionId) {
-        PaymentResponse response = paymentService.processPayment(transactionId);
+    public ResponseEntity<PaymentResponse> processPayment(@PathVariable String transactionId,
+            @RequestHeader(name = "X-Demo-Payer", defaultValue = "1") long payerId) {
+        PaymentResponse response = paymentService.processPayment(transactionId, payerId);
         return ResponseEntity.ok(response);
     }
 }
