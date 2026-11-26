@@ -15,6 +15,7 @@ import {
   money,
   payment,
   reference,
+  recipientName,
   transaction,
   type Payment,
 } from "@/lib/contracts";
@@ -40,7 +41,8 @@ function savedKey(name: string) {
 
 export function Generate({
   recoveryReference,
-}: { recoveryReference?: unknown } = {}) {
+  initialRecipient,
+}: { recoveryReference?: unknown; initialRecipient?: 1 | 2 } = {}) {
   const client = useQueryClient();
   const [copied, setCopied] = useState("");
   const lock = useRef(false);
@@ -52,19 +54,28 @@ export function Generate({
   const form = useForm<Payment>({
     resolver: zodResolver(payment),
     defaultValues: {
-      userId: 1,
-      merchantId: 12345,
+      userId: initialRecipient === 1 ? 2 : 1,
+      merchantId: initialRecipient === undefined ? 12345 : undefined,
+      recipientUserId: initialRecipient,
       amount: "",
       currency: "USD",
     },
   });
+  const recipient = useWatch({
+    control: form.control,
+    name: "recipientUserId",
+  });
+  const payer = useWatch({ control: form.control, name: "userId" });
   const refreshOverview = () =>
     client.invalidateQueries({ queryKey: overviewQuery.queryKey });
   const mutation = useMutation({
     mutationFn: async ({ request, key }: { request: Payment; key: string }) => {
       const data = await api("generate", generated, {
         post: true,
-        body: request,
+        body: {
+          ...request,
+          description: request.description?.trim() || undefined,
+        },
         requestKey: key,
       });
       activeKey.current = { id: data.transactionId, key };
@@ -160,8 +171,8 @@ export function Generate({
   return (
     <>
       <Heading
-        title="Generate payment QR"
-        description="Create a payment request for the seeded merchant and customer."
+        title="Request money"
+        description="Create a fixed-amount QR code for a merchant or individual."
       />
       <div className="two">
         <section className="panel padded">
@@ -171,19 +182,50 @@ export function Generate({
             onSubmit={(event) => void form.handleSubmit(submit)(event)}
           >
             <label>
-              Customer
-              <select value={1} onChange={() => form.setValue("userId", 1)}>
-                <option value={1}>Demo customer #1</option>
+              Request as
+              <select
+                value={recipient ?? 12345}
+                onChange={(event) => {
+                  const selected = Number(event.target.value);
+                  const individual =
+                    selected === 1 || selected === 2 ? selected : undefined;
+                  const nextPayer = individual === 1 ? 2 : 1;
+                  form.setValue("recipientUserId", individual);
+                  form.setValue(
+                    "merchantId",
+                    individual === undefined ? 12345 : undefined,
+                  );
+                  form.setValue("userId", nextPayer);
+                }}
+              >
+                <option value={12345}>{recipientName()}</option>
+                <option value={1}>{recipientName(1)}</option>
+                <option value={2}>{recipientName(2)}</option>
               </select>
             </label>
             <label>
-              Merchant
+              Requested from
               <select
-                value={12345}
-                onChange={() => form.setValue("merchantId", 12345)}
+                value={payer}
+                onChange={(event) => {
+                  const selected = event.target.value === "2" ? 2 : 1;
+                  form.setValue("userId", selected);
+                }}
               >
-                <option value={12345}>Demo merchant #12345</option>
+                {[1, 2]
+                  .filter((id) => id !== recipient)
+                  .map((id) => (
+                    <option key={id} value={id}>
+                      {recipientName(id)}
+                    </option>
+                  ))}
               </select>
+            </label>
+            <label>
+              {recipient === undefined
+                ? "Order reference (optional)"
+                : "Note (optional)"}
+              <input {...form.register("description")} maxLength={255} />
             </label>
             <div className="form-row">
               <label>
@@ -273,7 +315,14 @@ export function Generate({
               />
               <div aria-live="polite">
                 {displayAmount && <strong>{money(displayAmount)}</strong>}
-                <p>USD · Demo merchant #12345</p>
+                <p>
+                  USD ·{" "}
+                  {recipientName(
+                    current.data
+                      ? current.data.recipientUserId
+                      : mutation.data?.request.recipientUserId,
+                  )}
+                </p>
                 {current.data && <Status status={current.data.status} />}
               </div>
               <div className="reference">
