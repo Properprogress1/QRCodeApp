@@ -11,5 +11,6 @@ public class PaymentResponse {
     private String status;
     private BigDecimal userBalance;
     private BigDecimal merchantBalance;
+    private BigDecimal recipientBalance;
     private PaymentRequest paymentDetails;
 }

@@ -19,8 +19,11 @@ public class PaymentRequest {
     @Size(max = 50)
     private String currency;
 
-    @NotNull
+    @Positive
     private Long merchantId;
+
+    @Positive
+    private Long recipientUserId;
 
     @Size(max = 255)
     private String description;
