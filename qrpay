@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+build() {
+  (cd qrcode-payment-generator && ./mvnw -B package)
+  (
+    cd frontend
+    if [[ ! -x node_modules/.bin/next ]]; then
+      npm ci
+    fi
+    npm exec -- next build --webpack
+    node scripts/prepare-standalone.mjs
+  )
+}
+
+case "${1:-up}" in
+  up) build ;;
+  build) build; exit 0 ;;
+  start) ;;
+  *) echo 'Usage: ./qrpay [up|build|start]' >&2; exit 2 ;;
+esac
+
+jar=qrcode-payment-generator/target/qr-payment-api-1.0.0.jar
+frontend_port="${QRPAY_PORT:-3000}" backend_port="${QRPAY_BACKEND_PORT:-8080}"
+origin="http://localhost:$frontend_port" upstream="http://127.0.0.1:$backend_port"
+backend_pid='' frontend_pid=''
+
+if [[ ! -f "$jar" || ! -f frontend/.next/standalone/server.js ]]; then
+  echo 'Build both services first with ./qrpay build.' >&2
+  exit 1
+fi
+
+cleanup() {
+  local pid
+  for pid in "$frontend_pid" "$backend_pid"; do
+    if [[ -n "$pid" ]]; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+  wait 2>/dev/null || true
+}
+
+ready() {
+  local url="$1" pid="$2" attempt
+  for ((attempt = 0; attempt < 120; attempt++)); do
+    kill -0 "$pid" 2>/dev/null || return 1
+    if curl --fail --silent --max-time 2 "$url" >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+SERVER_ADDRESS=127.0.0.1 SERVER_PORT="$backend_port" SPRING_H2_CONSOLE_ENABLED=false \
+  "${JAVA_HOME:+$JAVA_HOME/bin/}java" -jar "$jar" &
+backend_pid=$!
+if ! ready "$upstream/api/demo/overview" "$backend_pid"; then
+  echo "Spring Boot did not become ready on port $backend_port." >&2
+  exit 1
+fi
+
+PORT="$frontend_port" QRPAY_ORIGIN="$origin" SPRING_BOOT_API_URL="$upstream" \
+  node frontend/scripts/start.mjs &
+frontend_pid=$!
+if ! ready "http://127.0.0.1:$frontend_port/api/demo/overview" "$frontend_pid"; then
+  echo "Next.js could not reach Spring Boot through the app API." >&2
+  exit 1
+fi
+
+echo "QRPay is ready at $origin"
+while kill -0 "$frontend_pid" "$backend_pid" 2>/dev/null; do
+  sleep 1
+done
+echo 'A QRPay service exited. Stopping the app.' >&2
+exit 1
