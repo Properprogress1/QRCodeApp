@@ -18,8 +18,9 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @PostMapping("/generate-qr")
-    public ResponseEntity<QRCodeResponse> generateQRCode(@Valid @RequestBody PaymentRequest paymentRequest) throws Exception {
-        QRCodeResponse response = paymentService.generateQRCode(paymentRequest);
+    public ResponseEntity<QRCodeResponse> generateQRCode(@Valid @RequestBody PaymentRequest paymentRequest,
+            @RequestHeader(name = "Idempotency-Key", required = false) String requestKey) throws Exception {
+        QRCodeResponse response = paymentService.generateQRCode(paymentRequest, requestKey);
         return ResponseEntity.ok(response);
     }
 
