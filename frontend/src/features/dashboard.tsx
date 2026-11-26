@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -16,8 +17,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorNotice, Heading, Loading } from "@/components/shared";
-import { overviewQuery } from "@/lib/queries";
-import { cents, money } from "@/lib/contracts";
+import { accountOverviewQuery } from "@/lib/queries";
+import { cents, money, recipientName } from "@/lib/contracts";
 import { TransactionTable } from "./history";
 const ActivityChart = dynamic(() => import("./activity-chart"), {
   loading: () => <Loading />,
@@ -40,18 +41,21 @@ export function Dashboard({
 }: {
   view?: "dashboard" | "merchant" | "customer";
 }) {
-  const query = useQuery(overviewQuery);
+  const [individual, setIndividual] = useState<1 | 2>(1);
+  const account =
+    view === "merchant" ? 12345 : view === "customer" ? individual : undefined;
+  const query = useQuery(accountOverviewQuery(account));
   const title =
     view === "merchant"
       ? "Merchant dashboard"
       : view === "customer"
-        ? "Customer dashboard"
+        ? "Individual dashboard"
         : "Payment overview";
   const description =
     view === "merchant"
       ? "Track incoming demo payments for merchant #12345."
       : view === "customer"
-        ? "Review activity and balances for demo customer #1."
+        ? "Review sent and received payments for a demo individual."
         : "Monitor balances, transactions, and payment activity in your demo workspace.";
   const rows = query.data?.transactions ?? [];
   const complete = rows.filter((row) => row.status === "COMPLETED");
@@ -82,12 +86,30 @@ export function Dashboard({
               </Link>
             </Button>
           )}
-          {view !== "customer" && (
-            <Button asChild>
-              <Link href="/generate">
-                <QrCode size={17} /> Generate QR
-              </Link>
-            </Button>
+          <Button asChild>
+            <Link
+              href={
+                view === "customer"
+                  ? `/generate?recipient=${individual}`
+                  : "/generate"
+              }
+            >
+              <QrCode size={17} /> Request money
+            </Link>
+          </Button>
+          {view === "customer" && (
+            <label>
+              Demo individual{" "}
+              <select
+                value={individual}
+                onChange={(event) =>
+                  setIndividual(event.target.value === "2" ? 2 : 1)
+                }
+              >
+                <option value={1}>{recipientName(1)}</option>
+                <option value={2}>{recipientName(2)}</option>
+              </select>
+            </label>
           )}
         </div>
       </Heading>
@@ -104,9 +126,13 @@ export function Dashboard({
             {view !== "merchant" && (
               <Metric
                 icon={Wallet}
-                label="Customer balance"
-                value={money(query.data.customerBalance)}
-                caption="Demo customer #1"
+                label="Individual balance"
+                value={money(
+                  individual === 2
+                    ? (query.data.individualBalance ?? "0")
+                    : query.data.customerBalance,
+                )}
+                caption={recipientName(individual)}
               />
             )}
             {view !== "customer" && (
