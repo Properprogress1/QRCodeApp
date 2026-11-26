@@ -13,6 +13,12 @@ const messages: Record<string, string> = {
     "This transaction was not found in the demo environment.",
   ALREADY_PROCESSED: "This payment has already been processed.",
   INSUFFICIENT_BALANCE: "The demo customer has insufficient balance.",
+  PAYMENT_CANCELLED: "This payment request was cancelled.",
+  CANCELLATION_FORBIDDEN:
+    "This browser tab cannot cancel this payment request.",
+  REQUEST_KEY_CONFLICT:
+    "This request key was already used with different payment details.",
+  INVALID_REQUEST_KEY: "This request key is invalid.",
   INVALID_PAYMENT: "This payment is outside the supported demo settings.",
   UNAUTHORIZED: "Your request could not be authenticated.",
   FORBIDDEN: "The request is forbidden.",
@@ -24,7 +30,12 @@ const messages: Record<string, string> = {
 export async function api<T>(
   path: string,
   schema: z.ZodType<T>,
-  options?: { signal?: AbortSignal; post?: true; body?: unknown },
+  options?: {
+    signal?: AbortSignal;
+    post?: true;
+    body?: unknown;
+    requestKey?: string;
+  },
 ) {
   let response: Response;
   try {
@@ -32,9 +43,12 @@ export async function api<T>(
       method: options?.post ? "POST" : "GET",
       signal: options?.signal,
       cache: "no-store",
-      headers: options?.body
-        ? { "Content-Type": "application/json" }
-        : undefined,
+      headers: {
+        ...(options?.body ? { "Content-Type": "application/json" } : {}),
+        ...(options?.requestKey
+          ? { "Idempotency-Key": options.requestKey }
+          : {}),
+      },
       body: options?.body ? JSON.stringify(options.body) : undefined,
     });
   } catch (error) {
