@@ -12,7 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ErrorNotice, Heading, Loading, Status } from "@/components/shared";
 import { overviewQuery } from "@/lib/queries";
-import { money, type Transaction } from "@/lib/contracts";
+import { money, recipientName, type Transaction } from "@/lib/contracts";
 
 export function TransactionTable({ rows }: { rows: Transaction[] }) {
   if (!rows.length)
@@ -35,6 +35,7 @@ export function TransactionTable({ rows }: { rows: Transaction[] }) {
           <tr>
             <th scope="col">Transaction reference</th>
             <th scope="col">Created</th>
+            <th scope="col">Payer → recipient</th>
             <th scope="col">Amount</th>
             <th scope="col">Status</th>
             <th scope="col">Details</th>
@@ -50,6 +51,10 @@ export function TransactionTable({ rows }: { rows: Transaction[] }) {
                 <time dateTime={row.createdAt}>
                   {row.createdAt.slice(0, 16).replace("T", " ")}
                 </time>
+              </td>
+              <td>
+                {recipientName(row.userId)} →{" "}
+                {recipientName(row.recipientUserId)}
               </td>
               <td>{money(row.amount, row.currency)}</td>
               <td>
@@ -112,6 +117,7 @@ export function History() {
   const query = useQuery(overviewQuery);
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
+    [account, setAccount] = useState(""),
     [currency, setCurrency] = useState(""),
     [date, setDate] = useState(""),
     [order, setOrder] = useState("newest"),
@@ -122,6 +128,10 @@ export function History() {
       (row) =>
         row.id.includes(search.trim().toLowerCase()) &&
         (!status || row.status === status) &&
+        (!account ||
+          [row.userId, row.recipientUserId, row.merchantId].some(
+            (id) => id === Number(account),
+          )) &&
         (!currency || row.currency === currency) &&
         (!date || row.createdAt.startsWith(date)),
     )
@@ -180,6 +190,21 @@ export function History() {
               <option value="PENDING">Pending</option>
               <option value="COMPLETED">Completed</option>
               <option value="CANCELLED">Cancelled</option>
+            </select>
+          </label>
+          <label>
+            Account
+            <select
+              value={account}
+              onChange={(event) => {
+                setAccount(event.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All accounts</option>
+              <option value="12345">{recipientName()}</option>
+              <option value="1">{recipientName(1)}</option>
+              <option value="2">{recipientName(2)}</option>
             </select>
           </label>
           <label>
