@@ -14,29 +14,39 @@ export const payment = z.object({
   ),
   currency: z.literal("USD"),
 });
-export const transaction = z.object({
-  id: reference,
-  userId: z.literal(1),
-  merchantId: z.literal(12345),
-  amount: decimal,
-  currency: z.string().min(1).max(50),
-  status: z.enum(["PENDING", "COMPLETED"]),
-  createdAt: z.iso
-    .datetime({ local: true, precision: undefined })
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)),
-});
+const paymentPath = z.string().regex(/^\/payment\/[a-f0-9-]{36}$/);
+export const transaction = z
+  .object({
+    id: reference,
+    userId: z.literal(1),
+    merchantId: z.literal(12345),
+    amount: decimal,
+    currency: z.string().min(1).max(50),
+    status: z.enum(["PENDING", "COMPLETED", "CANCELLED"]),
+    paymentPath,
+    createdAt: z.iso
+      .datetime({ local: true, precision: undefined })
+      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)),
+  })
+  .refine((record) => record.paymentPath === `/payment/${record.id}`);
 export const overview = z.object({
   customerBalance: decimal,
   merchantBalance: decimal,
   transactions: z.array(transaction).max(500),
 });
-export const generated = z.object({
-  transactionId: reference,
-  qrCodeBase64: z
-    .string()
-    .max(100000)
-    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
-});
+export const generated = z
+  .object({
+    transactionId: reference,
+    paymentPath,
+    qrCodeBase64: z
+      .string()
+      .max(100000)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .refine(
+    (record) => record.paymentPath === `/payment/${record.transactionId}`,
+  );
+
 export const processed = z.object({
   transactionId: reference,
   status: z.literal("SUCCESS"),
