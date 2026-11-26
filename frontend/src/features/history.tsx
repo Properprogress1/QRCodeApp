@@ -57,11 +57,20 @@ export function TransactionTable({ rows }: { rows: Transaction[] }) {
               </td>
               <td>
                 <Link
-                  href={`/payment/${row.id}`}
+                  href={row.paymentPath}
                   aria-label={`View transaction ${row.id}`}
                 >
                   View
                 </Link>
+                {row.status === "PENDING" && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <Link href={`/generate?reference=${row.id}`}>
+                      Recover QR
+                    </Link>
+                  </>
+                )}
               </td>
             </tr>
           ))}
@@ -170,6 +179,7 @@ export function History() {
               <option value="">All statuses</option>
               <option value="PENDING">Pending</option>
               <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
           </label>
           <label>
