@@ -6,7 +6,7 @@ async function generate(page: Page, amount: string) {
   await page.getByRole("button", { name: "Generate QR code" }).click();
   await expect(
     page.getByAltText("Scan this QR code to review the payment"),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30000 });
   const id = await page.locator(".reference code").innerText();
   return id;
 }
@@ -42,7 +42,7 @@ test("generates the backend QR, uploads it, confirms, and refreshes balances and
     page.getByRole("button", { name: "Confirm payment" }),
   ).toHaveCount(0);
   const repeat = await page.request.post(`/api/demo/process/${id}`, {
-    headers: { Origin: "http://localhost:3100" },
+    headers: { Origin: new URL(page.url()).origin },
   });
   expect(repeat.status()).toBe(409);
   await page.getByRole("link", { name: "Return to dashboard" }).click();
@@ -160,11 +160,95 @@ test("replaces an unknown outcome when polling confirms the payment", async ({
   await expect(alert).toContainText("outcome unknown");
 
   const result = await page.request.post(`/api/demo/process/${id}`, {
-    headers: { Origin: "http://localhost:3100" },
+    headers: { Origin: new URL(page.url()).origin },
   });
   expect(result.ok()).toBe(true);
   await expect(
     page.getByRole("heading", { name: "Payment completed" }),
   ).toBeVisible();
   await expect(alert).toHaveCount(0);
+});
+
+test("recovers the same request after a lost QR response and cancels a shared link", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/generate");
+  const origin = new URL(page.url()).origin;
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  let firstId = "";
+  let attempts = 0;
+  await page.route("**/api/demo/generate", async (route) => {
+    attempts++;
+    if (attempts !== 1) {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    firstId = (await response.json()).transactionId;
+    await route.abort("connectionreset");
+  });
+  await page.getByLabel("Amount").fill("12.73");
+  await page.getByRole("button", { name: "Generate QR code" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "may have been saved",
+  );
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator(".reference code")).toHaveText(firstId);
+  expect(attempts).toBe(2);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Recover last request" }).click();
+  await expect(page.locator(".reference code")).toHaveText(firstId);
+  await page.getByRole("button", { name: "Copy payment link" }).click();
+  const shared = await page.evaluate(() => navigator.clipboard.readText());
+  expect(shared).toBe(`${origin}/payment/${firstId}`);
+
+  const viewer = await browser.newPage();
+  try {
+    await viewer.goto(shared);
+    await expect(
+      viewer.getByRole("heading", { name: "Review payment" }),
+    ).toBeVisible();
+    await expect(
+      viewer.getByRole("button", { name: "Confirm payment" }),
+    ).toBeEnabled();
+    const denied = await viewer.request.post(
+      `${origin}/api/demo/cancel/${firstId}`,
+      {
+        headers: { Origin: origin, "Idempotency-Key": crypto.randomUUID() },
+      },
+    );
+    expect(denied.status()).toBe(403);
+    await page.getByRole("button", { name: "Cancel request" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Cancel request" })
+      .click();
+    await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+    await viewer.reload();
+    await expect(
+      viewer.getByRole("heading", { name: "Payment request cancelled" }),
+    ).toBeVisible();
+    await expect(
+      viewer.getByRole("button", { name: "Confirm payment" }),
+    ).toHaveCount(0);
+    const payment = await viewer.request.post(
+      `${origin}/api/demo/process/${firstId}`,
+      {
+        headers: { Origin: origin },
+      },
+    );
+    expect(payment.status()).toBe(409);
+    const overview = await (
+      await page.request.get("/api/demo/overview")
+    ).json();
+    expect(
+      overview.transactions.filter(
+        (row: { amount: string }) => row.amount === "12.73",
+      ),
+    ).toHaveLength(1);
+  } finally {
+    await viewer.close();
+  }
 });

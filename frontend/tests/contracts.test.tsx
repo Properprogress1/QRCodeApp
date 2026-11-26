@@ -31,8 +31,11 @@ describe("payment data", () => {
     expect(decodeReference(id.toUpperCase()).data).toBe(id);
     expect(decodeReference("https://example.org/" + id).success).toBe(false);
     expect(
-      generated.safeParse({ transactionId: id, qrCodeBase64: "<html>" })
-        .success,
+      generated.safeParse({
+        transactionId: id,
+        paymentPath: `/payment/${id}`,
+        qrCodeBase64: "<html>",
+      }).success,
     ).toBe(false);
   });
   it("requires authoritative amounts and statuses", () => {
@@ -43,6 +46,7 @@ describe("payment data", () => {
       currency: "USD",
       amount: "50.00",
       createdAt: "2026-11-26T00:00:00",
+      paymentPath: `/payment/${id}`,
       status: "COMPLETED",
     };
     expect(transaction.safeParse(record).success).toBe(true);
