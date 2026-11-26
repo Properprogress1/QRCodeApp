@@ -8,5 +8,6 @@ import lombok.Data;
 public class QRCodeResponse {
     private String qrCodeBase64;
     private String transactionId;
+    private String paymentPath;
     private PaymentRequest paymentDetails;
 }
