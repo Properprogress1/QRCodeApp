@@ -24,7 +24,7 @@ const nav = [
     group: "Workspace",
     items: [
       { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-      { href: "/generate", label: "Generate QR", icon: QrCode },
+      { href: "/generate", label: "Request money", icon: QrCode },
       { href: "/scan", label: "Scan & pay", icon: ScanLine },
       { href: "/transactions", label: "Transactions", icon: History },
     ],
@@ -33,7 +33,7 @@ const nav = [
     group: "Accounts",
     items: [
       { href: "/merchant", label: "Merchant", icon: Store },
-      { href: "/customer", label: "Customer", icon: UserRound },
+      { href: "/customer", label: "Individuals", icon: UserRound },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },

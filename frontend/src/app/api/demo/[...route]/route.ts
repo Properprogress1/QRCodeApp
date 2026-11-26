@@ -11,6 +11,8 @@ import {
 const upstreamHosts = new Set(["localhost", "127.0.0.1", "backend"]);
 const errors: Record<string, number> = {
   TRANSACTION_NOT_FOUND: 404,
+  SELF_PAYMENT: 400,
+  PAYER_MISMATCH: 403,
   USER_NOT_FOUND: 404,
   MERCHANT_NOT_FOUND: 404,
   ALREADY_PROCESSED: 409,
@@ -57,8 +59,15 @@ async function handle(
   let schema: z.ZodType;
   let payload: PaymentInput | undefined;
   const key = request.headers.get("idempotency-key");
+  const payer = request.headers.get("x-demo-payer") ?? "1";
   if (read && action === "overview" && !id) {
-    path = "/api/demo/overview";
+    const account = new URL(request.url).searchParams.get("account");
+    if (account !== null && !["1", "2", "12345"].includes(account))
+      return problem("INVALID_PAYMENT", 400);
+    path =
+      account === null
+        ? "/api/demo/overview"
+        : `/api/demo/overview?account=${account}`;
     schema = overview;
   } else if (read && action === "transaction" && id) {
     path = `/api/demo/transactions/${id}`;
@@ -115,6 +124,8 @@ async function handle(
     )
       return problem("UNAVAILABLE", 503);
     if (action === "process") {
+      if (payer !== "1" && payer !== "2")
+        return problem("INVALID_PAYMENT", 400);
       const lookup = await fetch(
         new URL(`/api/demo/transactions/${id}`, upstream),
         { signal, cache: "no-store", redirect: "error" },
@@ -140,6 +151,7 @@ async function handle(
       signal,
       headers: {
         Accept: "application/json",
+        ...(action === "process" ? { "X-Demo-Payer": payer } : {}),
         ...(key &&
         (action === "generate" || action === "cancel" || action === "recover")
           ? { "Idempotency-Key": key }
