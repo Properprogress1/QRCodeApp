@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -91,6 +92,35 @@ class PaymentIntegrationTests {
                 assertThrows(ResponseStatusException.class, () -> payments.processPayment(id)).getReason());
         assertEquals(customerBalance, users.findById(1L).orElseThrow().getBalance());
         assertEquals(merchantBalance, merchants.findById(12345L).orElseThrow().getBalance());
+    }
+
+    @Test
+    @Transactional
+    void individualRequestMovesBalancesOnlyWhenTheNamedPayerConfirms() throws Exception {
+        var payerBefore = users.findById(2L).orElseThrow().getBalance();
+        var recipientBefore = users.findById(1L).orElseThrow().getBalance();
+        var amount = new BigDecimal("12.50");
+        PaymentRequest request = new PaymentRequest();
+        request.setUserId(2L);
+        request.setRecipientUserId(2L);
+        request.setCurrency("USD");
+        request.setAmount(amount);
+
+        assertEquals("SELF_PAYMENT",
+                assertThrows(ResponseStatusException.class, () -> payments.generateQRCode(request)).getReason());
+        request.setRecipientUserId(1L);
+        String id = payments.generateQRCode(request).getTransactionId();
+        assertEquals("PAYER_MISMATCH",
+                assertThrows(ResponseStatusException.class, () -> payments.processPayment(id, 1L)).getReason());
+
+        var result = payments.processPayment(id, 2L);
+        assertEquals("SUCCESS", result.getStatus());
+        assertEquals(payerBefore.subtract(amount), result.getUserBalance());
+        assertEquals(recipientBefore.add(amount), result.getRecipientBalance());
+        assertEquals("ALREADY_PROCESSED",
+                assertThrows(ResponseStatusException.class, () -> payments.processPayment(id, 2L)).getReason());
+        assertEquals(payerBefore.subtract(amount), users.findById(2L).orElseThrow().getBalance());
+        assertEquals(recipientBefore.add(amount), users.findById(1L).orElseThrow().getBalance());
     }
 
 }
