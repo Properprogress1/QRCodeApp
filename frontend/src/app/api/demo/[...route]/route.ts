@@ -14,6 +14,10 @@ const errors: Record<string, number> = {
   USER_NOT_FOUND: 404,
   MERCHANT_NOT_FOUND: 404,
   ALREADY_PROCESSED: 409,
+  PAYMENT_CANCELLED: 409,
+  CANCELLATION_FORBIDDEN: 403,
+  REQUEST_KEY_CONFLICT: 409,
+  INVALID_REQUEST_KEY: 400,
   INSUFFICIENT_BALANCE: 422,
 };
 const json = (payload: unknown, status = 200) =>
@@ -52,11 +56,21 @@ async function handle(
   let path: string;
   let schema: z.ZodType;
   let payload: PaymentInput | undefined;
+  const key = request.headers.get("idempotency-key");
   if (read && action === "overview" && !id) {
     path = "/api/demo/overview";
     schema = overview;
   } else if (read && action === "transaction" && id) {
     path = `/api/demo/transactions/${id}`;
+    schema = transaction;
+  } else if (read && action === "recover" && !id) {
+    path = "/api/demo/requests/current";
+    schema = generated;
+  } else if (read && action === "qr" && id) {
+    path = `/api/demo/transactions/${id}/qr`;
+    schema = generated;
+  } else if (!read && action === "cancel" && id) {
+    path = `/api/demo/transactions/${id}/cancel`;
     schema = transaction;
   } else if (!read && action === "generate" && !id) {
     path = "/api/payments/generate-qr";
@@ -71,6 +85,13 @@ async function handle(
       (process.env.QRPAY_ORIGIN ?? "http://localhost:3000")
   )
     return problem("FORBIDDEN", 403);
+  if (
+    (action === "cancel" ||
+      action === "recover" ||
+      (action === "generate" && key !== null)) &&
+    !reference.safeParse(key).success
+  )
+    return problem("INVALID_REQUEST_KEY", 400);
   if (action === "generate") {
     const parsed = payment.safeParse(
       await body(request).catch(() => undefined),
@@ -107,6 +128,8 @@ async function handle(
         record.data.currency !== "USD"
       )
         return problem("INVALID_PAYMENT", 400);
+      if (record.data.status === "CANCELLED")
+        return problem("PAYMENT_CANCELLED", 409);
       if (record.data.status === "COMPLETED")
         return problem("ALREADY_PROCESSED", 409);
     }
@@ -117,6 +140,10 @@ async function handle(
       signal,
       headers: {
         Accept: "application/json",
+        ...(key &&
+        (action === "generate" || action === "cancel" || action === "recover")
+          ? { "Idempotency-Key": key }
+          : {}),
         ...(payload ? { "Content-Type": "application/json" } : {}),
       },
       body: payload ? JSON.stringify(payload) : undefined,
