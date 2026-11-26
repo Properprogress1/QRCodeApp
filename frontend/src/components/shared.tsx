@@ -1,13 +1,16 @@
 "use client";
 import { AlertCircle, CheckCircle2, Clock3 } from "lucide-react";
+import type { Transaction } from "@/lib/contracts";
 import { Button } from "./ui/button";
-export function Status({ status }: { status: "PENDING" | "COMPLETED" }) {
+export function Status({ status }: { status: Transaction["status"] }) {
   const done = status === "COMPLETED",
-    Icon = done ? CheckCircle2 : Clock3;
+    Icon = done ? CheckCircle2 : status === "CANCELLED" ? AlertCircle : Clock3;
   return (
-    <span className={`status ${done ? "done" : "pending"}`}>
+    <span
+      className={`status ${done ? "done" : status === "CANCELLED" ? "cancelled" : "pending"}`}
+    >
       <Icon size={13} />
-      {done ? "Completed" : "Pending"}
+      {done ? "Completed" : status === "CANCELLED" ? "Cancelled" : "Pending"}
     </span>
   );
 }
