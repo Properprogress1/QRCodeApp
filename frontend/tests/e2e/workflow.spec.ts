@@ -280,7 +280,9 @@ test("an individual requests and receives a payment from another individual", as
   await expect(
     page.getByRole("row").filter({ hasText: id.slice(0, 8) }),
   ).toContainText("Completed");
-  await page.getByLabel("Demo individual", { exact: true }).selectOption("2");
+  await page
+    .getByRole("combobox", { name: "Demo individual", exact: true })
+    .selectOption("2");
   await expect(
     page.getByRole("row").filter({ hasText: id.slice(0, 8) }),
   ).toContainText("Completed");
