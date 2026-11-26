@@ -10,6 +10,6 @@ The browser suite tests real QR image upload and decoding, manual entry, confirm
 
 ## Verification on this checkout
 
-The Java 11 Maven package command passed both backend tests. The standalone Next.js build, ESLint, strict TypeScript, Prettier, and 11 Vitest tests passed on Node.js 24. All six Playwright scenarios passed on Chrome against the isolated H2 backend. They verify image decoding, camera permission handling, and reconciliation when polling confirms a previously unknown payment outcome. Physical camera capture requires a device check.
+The Java 11 Maven package command passed all three backend tests. The standalone Next.js build, ESLint, strict TypeScript, Prettier, and 11 Vitest tests passed on Node.js 24. All seven Playwright scenarios passed on Chrome against the isolated H2 backend. They verify image decoding, camera permission handling, reconciliation when polling confirms a previously unknown payment outcome, and QR recovery, sharing and cancellation after a lost creation response. Physical camera capture requires a device check.
 
 The Compose CLI validated the configuration, and all base image manifests resolved. Container startup requires Docker Engine and is covered by the Compose smoke job in the workflow.
