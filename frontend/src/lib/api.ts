@@ -8,6 +8,9 @@ export class ApiError extends Error {
   }
 }
 const messages: Record<string, string> = {
+  PAYER_MISMATCH:
+    "Switch to the individual named on this request before paying.",
+  SELF_PAYMENT: "Choose a different payer and recipient.",
   INVALID_REFERENCE: "Enter a valid transaction reference.",
   TRANSACTION_NOT_FOUND:
     "This transaction was not found in the demo environment.",
@@ -35,6 +38,7 @@ export async function api<T>(
     post?: true;
     body?: unknown;
     requestKey?: string;
+    payer?: 1 | 2;
   },
 ) {
   let response: Response;
@@ -44,6 +48,7 @@ export async function api<T>(
       signal: options?.signal,
       cache: "no-store",
       headers: {
+        ...(options?.payer ? { "X-Demo-Payer": String(options.payer) } : {}),
         ...(options?.body ? { "Content-Type": "application/json" } : {}),
         ...(options?.requestKey
           ? { "Idempotency-Key": options.requestKey }
