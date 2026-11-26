@@ -21,5 +21,7 @@ CREATE TABLE transactions (
     user_id BIGINT NOT NULL,
     description VARCHAR(255),
     status VARCHAR(20) NOT NULL,
+    request_key VARCHAR(36),
+    UNIQUE (user_id, request_key),
     created_at TIMESTAMP NOT NULL
 );
