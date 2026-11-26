@@ -41,6 +41,7 @@ export function Review({ id }: { id: string }) {
         setAlreadyProcessed(true);
         return;
       }
+      if (latest.status !== "PENDING") return;
       const result = await mutation.mutateAsync();
       if (result.transactionId !== id)
         throw new ApiError("INVALID_RESPONSE", 502);
@@ -55,7 +56,7 @@ export function Review({ id }: { id: string }) {
         setNotice(error.message);
         return;
       }
-      if (error instanceof ApiError && error.status === 409)
+      if (error instanceof ApiError && error.code === "ALREADY_PROCESSED")
         setAlreadyProcessed(true);
       try {
         const latest = await reconcile();
@@ -119,6 +120,7 @@ export function Review({ id }: { id: string }) {
     );
   const record = query.data,
     complete = record.status === "COMPLETED";
+  const cancelled = record.status === "CANCELLED";
   return (
     <>
       <Heading
@@ -127,12 +129,16 @@ export function Review({ id }: { id: string }) {
             ? alreadyProcessed
               ? "Payment already processed"
               : "Payment completed"
-            : "Review payment"
+            : cancelled
+              ? "Payment request cancelled"
+              : "Review payment"
         }
         description={
           complete
             ? "Backend-confirmed demo receipt."
-            : "Verify the details before confirming a simulated transfer."
+            : cancelled
+              ? "This payment request can no longer be paid."
+              : "Verify the details before confirming a simulated transfer."
         }
       />
       <section className="panel padded receipt">
@@ -155,7 +161,7 @@ export function Review({ id }: { id: string }) {
           <dt>Request created</dt>
           <dd>{record.createdAt.slice(0, 19).replace("T", " ")}</dd>
         </dl>
-        {!complete && notice && <ErrorNotice message={notice} />}
+        {!complete && !cancelled && notice && <ErrorNotice message={notice} />}
         <div className="actions no-print">
           {complete ? (
             <>
@@ -168,7 +174,7 @@ export function Review({ id }: { id: string }) {
             </>
           ) : (
             <>
-              {unknown ? (
+              {cancelled ? null : unknown ? (
                 <Button disabled={busy} onClick={() => void check()}>
                   <RefreshCw size={17} /> Check status
                 </Button>
@@ -185,7 +191,7 @@ export function Review({ id }: { id: string }) {
           )}
         </div>
         {busy && <p role="status">Processing payment…</p>}
-        {!complete && record.currency !== "USD" && (
+        {!complete && !cancelled && record.currency !== "USD" && (
           <p role="status">
             Only USD transactions can be confirmed in this demo.
           </p>
