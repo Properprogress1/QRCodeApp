@@ -1,25 +1,50 @@
 import { z } from "zod";
 export const reference = z.uuid();
 export const decimal = z.string().regex(/^\d{1,17}(?:\.\d{1,2})?$/);
-export const payment = z.object({
-  userId: z.literal(1),
-  merchantId: z.literal(12345),
-  amount: decimal.pipe(
-    z
-      .string()
-      .refine(
-        (value) => cents(value) > 0n,
-        "Enter an amount greater than zero",
-      ),
-  ),
-  currency: z.literal("USD"),
-});
+export const demoPayer = z.literal([1, 2]);
+const paymentAccounts = {
+  userId: demoPayer,
+  merchantId: z.literal(12345).optional(),
+  recipientUserId: demoPayer.optional(),
+  description: z.string().max(255).optional(),
+};
+function validAccounts(accounts: {
+  userId: number;
+  merchantId?: number;
+  recipientUserId?: number;
+}) {
+  return (
+    (accounts.merchantId === undefined) !==
+      (accounts.recipientUserId === undefined) &&
+    accounts.userId !== accounts.recipientUserId
+  );
+}
+
+export function recipientName(recipientUserId?: number) {
+  return recipientUserId === undefined
+    ? "Demo merchant #12345"
+    : `Demo individual #${recipientUserId}`;
+}
+
+export const payment = z
+  .object({
+    ...paymentAccounts,
+    amount: decimal.pipe(
+      z
+        .string()
+        .refine(
+          (value) => cents(value) > 0n,
+          "Enter an amount greater than zero",
+        ),
+    ),
+    currency: z.literal("USD"),
+  })
+  .refine(validAccounts);
 const paymentPath = z.string().regex(/^\/payment\/[a-f0-9-]{36}$/);
 export const transaction = z
   .object({
     id: reference,
-    userId: z.literal(1),
-    merchantId: z.literal(12345),
+    ...paymentAccounts,
     amount: decimal,
     currency: z.string().min(1).max(50),
     status: z.enum(["PENDING", "COMPLETED", "CANCELLED"]),
@@ -28,10 +53,12 @@ export const transaction = z
       .datetime({ local: true, precision: undefined })
       .or(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)),
   })
+  .refine(validAccounts)
   .refine((record) => record.paymentPath === `/payment/${record.id}`);
 export const overview = z.object({
   customerBalance: decimal,
   merchantBalance: decimal,
+  individualBalance: decimal.optional(),
   transactions: z.array(transaction).max(500),
 });
 export const generated = z
