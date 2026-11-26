@@ -23,7 +23,13 @@ describe("payment data", () => {
     expect(payment.safeParse(request).success).toBe(true);
     for (const amount of ["0", "-2", "1e2", "0.001", "100000000000000000"])
       expect(payment.safeParse({ ...request, amount }).success).toBe(false);
-    expect(payment.safeParse({ ...request, userId: 2 }).success).toBe(false);
+    expect(payment.safeParse({ ...request, userId: 3 }).success).toBe(false);
+    const personal = { ...request, merchantId: undefined, recipientUserId: 2 };
+    expect(payment.safeParse(personal).success).toBe(true);
+    expect(payment.safeParse({ ...personal, userId: 2 }).success).toBe(false);
+    expect(payment.safeParse({ ...personal, merchantId: 12345 }).success).toBe(
+      false,
+    );
     expect(money("99999999999999999.99")).toBe("$99,999,999,999,999,999.99");
   });
   it("accepts backend QR and plain references, and rejects URLs", () => {
