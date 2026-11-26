@@ -252,3 +252,47 @@ test("recovers the same request after a lost QR response and cancels a shared li
     await viewer.close();
   }
 });
+
+test("an individual requests and receives a payment from another individual", async ({
+  page,
+}) => {
+  await page.goto("/generate");
+  await page.getByLabel("Request as").selectOption("1");
+  await page.getByLabel("Amount").fill("12.50");
+  await page.getByLabel("Note (optional)").fill("Lunch");
+  await page.getByRole("button", { name: "Generate QR code" }).click();
+  await expect(
+    page.getByAltText("Scan this QR code to review the payment"),
+  ).toBeVisible();
+  const id = await page.locator(".reference code").innerText();
+  await page.getByRole("link", { name: "Review payment" }).click();
+  await expect(page.getByText("Lunch", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Confirm payment" }),
+  ).toBeDisabled();
+  await page.getByLabel("Paying as").selectOption("2");
+  await pay(page);
+  await expect(
+    page.getByRole("heading", { name: "Payment completed" }),
+  ).toBeVisible();
+
+  await page.goto("/customer");
+  await expect(
+    page.getByRole("row").filter({ hasText: id.slice(0, 8) }),
+  ).toContainText("Completed");
+  await page.getByLabel("Demo individual", { exact: true }).selectOption("2");
+  await expect(
+    page.getByRole("row").filter({ hasText: id.slice(0, 8) }),
+  ).toContainText("Completed");
+  await page.goto("/merchant");
+  await expect(
+    page.getByRole("heading", { name: "Merchant dashboard" }),
+  ).toBeVisible();
+  const merchant = await page.request.get("/api/demo/overview?account=12345");
+  expect(merchant.ok()).toBe(true);
+  expect(
+    (await merchant.json()).transactions.some(
+      (record: { id: string }) => record.id === id,
+    ),
+  ).toBe(false);
+});
