@@ -13,5 +13,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
     @Query("select entity from Transaction entity where entity.id = :id")
     Optional<Transaction> findForUpdate(@Param("id") String id);
 
+    Optional<Transaction> findByUserIdAndRequestKey(Long userId, String requestKey);
+
     java.util.List<Transaction> findTop500ByUserIdAndMerchantIdOrderByCreatedAtDesc(Long userId, Long merchantId);
 }
