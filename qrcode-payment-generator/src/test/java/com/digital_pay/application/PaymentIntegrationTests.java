@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.UUID;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:payment_integration")
 class PaymentIntegrationTests {
@@ -60,4 +62,35 @@ class PaymentIntegrationTests {
             executor.shutdownNow();
         }
     }
+    @Test
+    void sameKeyRecoversOneRequestAndCancellationDoesNotMoveBalances() throws Exception {
+        PaymentRequest request = new PaymentRequest();
+        request.setUserId(1L);
+        request.setMerchantId(12345L);
+        request.setCurrency("USD");
+        request.setAmount(new BigDecimal("8.50"));
+        String key = UUID.randomUUID().toString();
+        var original = payments.generateQRCode(request, key);
+        var recovered = payments.generateQRCode(request, key);
+        assertEquals(original.getTransactionId(), recovered.getTransactionId());
+        assertEquals(original.getQrCodeBase64(), recovered.getQrCodeBase64());
+        assertEquals("/payment/" + original.getTransactionId(), original.getPaymentPath());
+        request.setAmount(new BigDecimal("9.00"));
+        assertEquals(HttpStatus.CONFLICT,
+                assertThrows(ResponseStatusException.class, () -> payments.generateQRCode(request, key)).getStatus());
+
+        String id = original.getTransactionId();
+        var customerBalance = users.findById(1L).orElseThrow().getBalance();
+        var merchantBalance = merchants.findById(12345L).orElseThrow().getBalance();
+        assertEquals(HttpStatus.FORBIDDEN,
+                assertThrows(ResponseStatusException.class,
+                        () -> payments.cancelPayment(id, 1L, 12345L, UUID.randomUUID().toString())).getStatus());
+        assertEquals("CANCELLED", payments.cancelPayment(id, 1L, 12345L, key).getStatus());
+        assertEquals("CANCELLED", payments.cancelPayment(id, 1L, 12345L, key).getStatus());
+        assertEquals("PAYMENT_CANCELLED",
+                assertThrows(ResponseStatusException.class, () -> payments.processPayment(id)).getReason());
+        assertEquals(customerBalance, users.findById(1L).orElseThrow().getBalance());
+        assertEquals(merchantBalance, merchants.findById(12345L).orElseThrow().getBalance());
+    }
+
 }
